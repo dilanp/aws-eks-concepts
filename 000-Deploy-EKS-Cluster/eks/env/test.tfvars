@@ -1,0 +1,21 @@
+
+# AWS Region and Environment
+aws_region = "us-east-1"
+environment_name = "test"
+business_division = "retail"
+
+# EKS Cluster 
+cluster_name = "eksdemo1"
+cluster_service_ipv4_cidr = "172.21.0.0/16"
+cluster_version = "1.37" # Or supported latest K8s version for EKS: https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+
+# EKS Cluster Access Control
+cluster_endpoint_private_access = true
+cluster_endpoint_public_access = false
+cluster_endpoint_public_access_cidrs = ["10.0.0.0/8"]
+
+# EKS Node Group Configuration
+node_instance_types = ["t3.large"]
+node_capacity_type = "SPOT"
+node_disk_size = 30
+node_ami_type = "AL2023_x86_64_STANDARD"
