@@ -5,8 +5,8 @@ If there are no EKS clusters available for you to follow this guide then, you mu
 
 Let's understand the scenario of an EKS pod accessing AWS S3 Buckets.
 
-<img src="../images/aws-eks-pod-identity-agent-workflow-1.png" alt="AWS EKS Pod Identity Agent Workflow 1" style="width:900px;"/></br></br>
-<img src="../images/aws-eks-pod-identity-agent-workflow-2.jpg" alt="AWS EKS Pod Identity Agent Workflow 2" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-pod-identity-agent-workflow-1.png" alt="AWS EKS Pod Identity Agent Workflow 1" style="width:900px;"/></br></br>
+<img src="../images/001/aws-eks-pod-identity-agent-workflow-2.jpg" alt="AWS EKS Pod Identity Agent Workflow 2" style="width:900px;"/></br>
 
 ### As you can see in the above 2 diagrams, there are 5 steps that we must understand.
 
@@ -20,32 +20,32 @@ Now, it is time to practically implement these 5 steps in our EKS cluster.
 ## Step 1: Create the IAM Role for Pod Identity
 Go to IAM Console → Roles → Create Role
 
-<img src="../images/aws-iam-role-create.png" alt="Create IAM Role" style="width:900px;"/></br>
+<img src="../images/001/aws-iam-role-create.png" alt="Create IAM Role" style="width:900px;"/></br>
 
 Select `AWS service` as the **Trust Entity Type**.
 
-<img src="../images/aws-iam-role-select-trust-entity-type.png" alt="Select Trust Entity Type" style="width:900px;"/></br>
+<img src="../images/001/aws-iam-role-select-trust-entity-type.png" alt="Select Trust Entity Type" style="width:900px;"/></br>
 
 Select `EKS` as the **Service or use case** and `EKS - Pod Identity` as the **Use case**. Press next.
 
-<img src="../images/aws-iam-role-select-use-case.png" alt="Select Use Case" style="width:900px;"/></br>
+<img src="../images/001/aws-iam-role-select-use-case.png" alt="Select Use Case" style="width:900px;"/></br>
 
 Give `EKS-PodIdentity-S3-ReadOnly-Role-101` as the role name. Press Create role.
 
-<img src="../images/aws-iam-role-name.png" alt="Role Name" style="width:900px;"/></br>
+<img src="../images/001/aws-iam-role-name.png" alt="Role Name" style="width:900px;"/></br>
 
 ## Step 2: Install EKS Pod Identity Agent in the cluster
 Open EKS Console → Clusters → select your cluster. Then go to Add-ons → Get more add-ons.
 
-<img src="../images/aws-eks-add-ons.png" alt="EKS Add-ons" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-add-ons.png" alt="EKS Add-ons" style="width:900px;"/></br>
 
 Select `Amazon EKS Pod Identity Agent` and press Next.
 
-<img src="../images/aws-eks-add-on-pia.png" alt="Amazon EKS Pod Identity Agent" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-add-on-pia.png" alt="Amazon EKS Pod Identity Agent" style="width:900px;"/></br>
 
 Do not change anything in the `Configure selected add-ons settings` page. Just press Next. Press Create on the `Review and add` page. Now you should have Amazon EKS Pod Identity Agent add-on available on your EKS cluster.
 
-<img src="../images/aws-eks-add-on-installed.png" alt="Amazon EKS Pod Identity Agent Installed" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-add-on-installed.png" alt="Amazon EKS Pod Identity Agent Installed" style="width:900px;"/></br>
 
 This installs a DaemonSet (eks-pod-identity-agent) that enables Pod Identity associations. It gets created in the `kube-system` namespace not in your app namespace: default. Let's test that now.
 ```bash
@@ -102,7 +102,7 @@ spec:
 ```
 Now, we can deploy the pod and the service account.
 ```bash
-cd ./Pod-Identity-Agent/
+cd ./001-Pod-Identity-Agent/
 kubectl apply -f . 
 ```
 Both should get created.
@@ -141,15 +141,15 @@ command terminated with exit code 253
 ## Step 4: Create the Pod Identity Association between the Service Account and the IAM Role.
 Go to EKS Console → Your Cluster → Access → Pod Identity Associations tab. Then click on `Create Pod Identity association`.
 
-<img src="../images/aws-eks-pod-identity-association-create.png" alt="Create Pod Identity Association" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-pod-identity-association-create.png" alt="Create Pod Identity Association" style="width:900px;"/></br>
 
 In the `Pod Identity configuration` page, select the IAM role you created during **Step 1**, select the **default** namespace and the `aws-cli-sa` service account. Then press Create.
 
-<img src="../images/aws-eks-pod-identity-association-configure.png" alt="Configure Pod Identity Association" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-pod-identity-association-configure.png" alt="Configure Pod Identity Association" style="width:900px;"/></br>
 
 Your pod identity association should be created now.
 
-<img src="../images/aws-eks-pod-identity-association-created.png" alt="Pod Identity Association" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-pod-identity-association-created.png" alt="Pod Identity Association" style="width:900px;"/></br>
 
 ## Step 5
 Time to carry out the same test that failed last time to see whether the pod identity association has worked. Before doing that we must restart the pod to effect the changes we have done in the Step 4. Delete the pod first.
@@ -189,11 +189,11 @@ So, the Pod Identity Agent workflow is working as expected!
 ## Clean up resources.
 First remove the Pod Identity Association via EKS Console → Your Cluster → Access → Pod Identity Associations tab. Then, select the Pod Identity Associations you created and press the Delete button. You'll have to type `confirm` on the confirmation popup.
 
-<img src="../images/aws-eks-pod-identity-association-delete.png" alt="Delete Pod Identity Association" style="width:900px;"/></br>
+<img src="../images/001/aws-eks-pod-identity-association-delete.png" alt="Delete Pod Identity Association" style="width:900px;"/></br>
 
 Then, delete the IAM role we created. You can do it via Console → IAM → Roles. Select the `EKS-PodIdentity-S3-ReadOnly-Role-101` we created during the Step 1 and press Delete button. You'll have to type the role name again on the confirmation popup.
 
-<img src="../images/aws-iam-role-delete.png" alt="Delete IAM Role" style="width:900px;"/></br>
+<img src="../images/001/aws-iam-role-delete.png" alt="Delete IAM Role" style="width:900px;"/></br>
 
 Finally, we delete the K8s objects we deployed using kubectl.
 ```bash
