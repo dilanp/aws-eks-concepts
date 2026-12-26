@@ -140,7 +140,12 @@ cd ./000-Deploy-EKS-Cluster/scripts/
 deploy_eks_cluster.sh
 ```
 
-Please note down the **`to_configure_kubectl`** output parameter at the end of the deployment. This must run to enable kubectl command on your EKS cluster via your tterminal.
+Please note down the **`to_configure_kubectl`** output parameter at the end of the deployment. This must run to enable kubectl command on your EKS cluster via your terminal.
+
+**Example:**
+```bash
+aws eks --region <cluster-region> update-kubeconfig --name <cluster-name>
+```
 
 ## Destroy EKS cluster
 ### Windows
