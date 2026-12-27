@@ -161,6 +161,7 @@ aws eks create-pod-identity-association \
   --service-account ebs-csi-controller-sa \
   --role-arn arn:aws:iam::${AWS_ACCOUNT_ID}:role/AmazonEKS_EBS_CSI_DriverRole_${EKS_CLUSTER_NAME}
 ```
+Please note that the Service Account `ebs-csi-controller-sa` is still not come to life yet! It will only be available when we install the EBS CSI Driver add-on. The installation creates the `ebs-csi-controller` Deployment and the `ebs-csi-node` DeamonSet. Both ebs-csi-controller and ebs-csi-node will get service accounts of their own. here we use the service account of the ebs-csi-controller: **ebs-csi-controller-sa**.
 ### Install the EBS CSI Driver add-on
 Now we are ready to install the EBS CSI Driver add-on in our cluster. But, it's better to make sure it has been enabled before.
 ```bash
@@ -241,3 +242,214 @@ kubectl get deploy -n kube-system | Select-String 'ebs-csi'
 kubectl get ds   -n kube-system | grep ebs-csi
 kubectl get deploy -n kube-system | grep ebs-csi
 ```
+## Step 2: AWS EBS CSI Integration for Catalog Microservice
+Here, we start by defining a StorageClass for dynamic provisioning of AWS EBS backed volumes.
+### Create StorageClass for AWS EBS
+**003-EKS-AWS-EBS-Storage/storage_class_ebs.yaml**
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: 
+  name: ebs-sc
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer 
+```
+A couple of things to understand in the above configuration.
+- Provisioner `ebs.csi.aws.com` means we use the Amazon EBS CSI Driver
+- VolumeBindingMode `WaitForFirstConsumer` means the volume gets created only when the Pod is scheduled.
+- The default delete policy ensures cleanup of EBS volume when PVC is deleted.
+### Change the MySQL StatefulSet configuration
+We must specify a `Volume Claim Template` for the MySQL StatefulSet so that the running MySQL pods can claim volume and mount it. The following change claims 10GiB volume using the storage calss (AWS EBS) we defined earlier.
+```yaml
+  volumeClaimTemplates:
+    - metadata:
+        name: data-ebs
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 10Gi
+        storageClassName: ebs-sc
+```
+The following config change mounts the above `data-ebs` volume claim for the pod at the mount path: `/var/lib/mysql`.
+```yaml
+          volumeMounts:
+            - name: data-ebs
+              mountPath: /var/lib/mysql
+```
+### Deploy the configuration
+Now it's time to deploy our configuration.
+```bash
+kubectl apply -f . 
+```
+Everything should get created.
+```
+service/catalog-service created
+configmap/catalog created
+deployment.apps/catalog created
+service/catalog-mysql created
+secret/catalog-db created
+serviceaccount/catalog-mysql-sa created
+statefulset.apps/catalog-mysql created
+storageclass.storage.k8s.io/ebs-sc created
+```
+Ensure the `ebs-sc` Storage Class has been created.
+```bash
+kubectl get sc
+```
+It should be there.
+```
+NAME     PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+ebs-sc   ebs.csi.aws.com         Delete          WaitForFirstConsumer   false                  79s
+gp2      kubernetes.io/aws-ebs   Delete          WaitForFirstConsumer   false                  4h23m
+```
+Check for PVC (Persistence Volume Claim).
+```
+kubectl get pvc
+```
+You should see something like:
+```
+NAME                       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-ebs-catalog-mysql-0   Bound    pvc-c4134720-383c-4571-b02d-cfaa9c262d6d   10Gi       RWO            ebs-sc         <unset>                 3m46s
+```
+Then check for the PV (Persistence Volume).
+```
+kubectl get pv
+```
+You should see comething like:
+```
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                              STORAGECLASS   VOLUMEATTRIBUTESCLASS   REASON   AGE
+pvc-c4134720-383c-4571-b02d-cfaa9c262d6d   10Gi       RWO            Delete           Bound    default/data-ebs-catalog-mysql-0   ebs-sc         <unset>
+```
+Finally, see the pods running.
+```bash
+kubectl get po
+```
+Both MySQL and Application pods should be running.
+```
+NAME                      READY   STATUS    RESTARTS        AGE
+catalog-c99975778-w24nl   1/1     Running   4 (5m22s ago)   6m1s
+catalog-mysql-0           1/1     Running   0               6m1s
+```
+### Test the application
+To test the application we must port forward to local port 7080.
+```bash
+kubectl port-forward svc/catalog-service 7080:8080
+```
+Test the following app endpoints on your local browser to prove the app is working.
+```
+http://localhost:7080/topology
+http://localhost:7080/health
+http://localhost:7080/catalog/products
+http://localhost:7080/catalog/size
+http://localhost:7080/catalog/tags
+```
+You should now be able to see the EBS volume created on the AWS Console too by going to EKS Console → EC2 → Elastic Block Store → Volumes.
+
+<img src="../images/003/aws-ec2-ebs-volume-created.png" alt="EBS Volume Created" style="width:700px;"/></br>
+
+### Verify database persistence
+Run a MySql Client pod in the cluster.
+```bash
+# Windows
+kubectl run mysql-client --rm -it `
+  --image=mysql:8.0 `
+  --restart=Never `
+  -- mysql -h catalog-mysql -u catalog -p
+
+#Linux/MacOS
+kubectl run mysql-client --rm -it \
+  --image=mysql:8.0 \
+  --restart=Never \
+  -- mysql -h catalog-mysql -u catalog -p
+```
+Use password at empty prompt: `dilandb101`. Inside MySQL promt run these commands to test the existance of the database and data:
+```sql
+SHOW DATABASES;
+USE catalogdb;
+SHOW TABLES;
+SELECT COUNT(*) FROM products;
+EXIT
+```
+### Delete MySql pod and verify data persistence
+Let's delete the MySQL pod.
+```bash
+kubectl delete pod catalog-mysql-0
+```
+Let's check if the MySQL pod has returned.
+```bash
+kubectl get pods
+```
+Yes, it's only a few seconds old which means it has bee recreated by K8s.
+```
+NAME                      READY   STATUS    RESTARTS      AGE
+catalog-c99975778-w24nl   1/1     Running   4 (28m ago)   29m
+catalog-mysql-0           1/1     Running   0             26s
+```
+Now let's run a MySql Client pod in the cluster again.
+```bash
+# Windows
+kubectl run mysql-client --rm -it `
+  --image=mysql:8.0 `
+  --restart=Never `
+  -- mysql -h catalog-mysql -u catalog -p
+
+#Linux/MacOS
+kubectl run mysql-client --rm -it \
+  --image=mysql:8.0 \
+  --restart=Never \
+  -- mysql -h catalog-mysql -u catalog -p
+```
+Use password at empty prompt `dilandb101` and rerun MySQL commands to test the existance of the database and data.
+```sql
+SHOW DATABASES;
+USE catalogdb;
+SHOW TABLES;
+SELECT COUNT(*) FROM products;
+EXIT
+```
+Data is still there! This confirms true persistent storage behavior.
+### Validate EBS Volume lifecycle
+Let's delete all K8s resources that we deployed.
+```bash
+kubectl delete -f .
+```
+Everything is deleted.
+```
+service "catalog-service" deleted from default namespace
+configmap "catalog" deleted from default namespace
+deployment.apps "catalog" deleted from default namespace
+service "catalog-mysql" deleted from default namespace
+secret "catalog-db" deleted from default namespace
+serviceaccount "catalog-mysql-sa" deleted from default namespace
+statefulset.apps "catalog-mysql" deleted from default namespace
+storageclass.storage.k8s.io "ebs-sc" deleted
+```
+If you run the following commands you'll find the PV and PVC are still around!
+```bash
+kubectl get pvc
+kubectl get pv
+```
+**EBS volume remains until PVC is deleted.** Let's delete the PVC manually now.
+```bash
+kubectl delete pvc data-ebs-catalog-mysql-0
+```
+If you run the above commands to get the PV and PVC again you should see a `No resources found` message. Or you can run the following command alternatively. It should return nothing.
+```bash
+# Windows
+aws ec2 describe-volumes `
+  --filters "Name=size,Values=10" `
+  --query "Volumes[*].{ID:VolumeId,State:State,Size:Size}" `
+  --output table
+
+#Linux/MacOS
+aws ec2 describe-volumes \
+  --filters "Name=size,Values=10" \
+  --query "Volumes[*].{ID:VolumeId,State:State,Size:Size}" \
+  --output table
+```
+You can confirm that on the AWS Console too. The EBS volume you saw earlier is now gone!
+
+<img src="../images/003/aws-ec2-ebs-volume-deleted.png" alt="EBS Volume Deleted" style="width:700px;"/></br>
+
+This exercise is now complete. You may now destroy your EKS cluster to save could costs. Please use scripts and instructions in the `README.md` file at the root directory of this repository to destroy your EKS cluster.
