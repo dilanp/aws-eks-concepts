@@ -232,8 +232,7 @@ NAME                    VERSION                 STATUS  ISSUES  IAMROLE UPDATE A
 eks-pod-identity-agent  v1.4.1-eksbuild.3       ACTIVE  0               v1.5.0-eksbuild.3                               kube-system
 ```
 The result for **aws eks list-addons** command.
-```
-PS D:\Workspaces\aws-eks-concepts\002-EKS-AWS-Secrets-Manager> aws eks list-addons --cluster-name retail-dev-eksdemo1
+```json
 {                                                                                                                                         
     "addons": [
         "eks-pod-identity-agent"
@@ -275,7 +274,7 @@ You can also verify it on your AWS Console by going to EKS Console → Clusters 
 Next we must create the IAM policy that grants permission to read secret name starts with `catalog-db-secret`. It is a good practice to scoping access to only for the required secrets (principle of least privilege).
 
 **002-EKS-AWS-Secrets-Manager/policy-files/catalog-db-secret-policy.json**
-```yaml
+```json
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -367,7 +366,7 @@ You can run the following command to veryfy the association.
 aws iam list-attached-role-policies --role-name catalog-db-secrets-role
 ```
 It should give you the attchment details like the following.
-```
+```json
 {                                                                                                                                         
     "AttachedPolicies": [
         {
