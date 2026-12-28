@@ -11,7 +11,7 @@ Secondly, we will enable **EKS Pod Identity Agent** on our cluster. After that w
 
 Thirdly, we will integrate **AWS Secrets Manager** with Catalog Microservice using **EKS Pod Identity**. In this step, we’ll securely connect AWS Secrets Manager with our Kubernetes workload pods to provide MySQL credentials without ever storing them as K8s Secrets.
 
-Finally, we will test the Catalog application using the secrets fetched from AWS Secrets Manager.
+Finally, we will test the Catalog microservice using the secrets fetched from AWS Secrets Manager.
 
 This is the production-grade, zero-trust setup. Credentials live only in AWS, and are fetched dynamically into the container via the AWS Secrets and Configuration Provider (ASCP).
 
@@ -24,7 +24,7 @@ If there are no EKS clusters available for you to follow this guide then, you mu
 Before starting we must ensure the following prerequisites are met.
 - ✅ EKS Cluster version 1.24 or later (required for Pod Identity).
 - ✅ You are using EC2 node groups (Fargate not supported).
-- ✅ Helm v3+, eksctl and kubectl are installed locally.
+- ✅ Helm v3+ and kubectl are installed locally.
 - ✅ You are connected to the cluster using kubectl.
 
 Verify that you're connected to the cluster first by running the following command.
@@ -45,20 +45,6 @@ Check whether Helm CLI is available.
 helm version
 ```
 You can search for popular Helm charts at `Official Helm Artifact Hub` at: https://artifacthub.io/packages/search.
-## Install EKSCTL CLI
-The `eksctl` is an essential CLI tool when it comes to managing your EKS clusters. If you don't have it installed already please visit the [AWS Documentation](https://docs.aws.amazon.com/eks/latest/eksctl/installation.html) and follow the instructions to get it installed on your local computer.
-```bash
-# Windows
-choco install eksctl
-
-# MacOS
-brew tap aws/tap
-brew install aws/tap/eksctl
-```
-Check whether eksctl CLI is available.
-```bash
-eksctl version 
-```
 ## Step 1: Install Kubernetes Secrets Store CSI driver and AWS Secrets Manager and Config Provider (ASCP)
 ### Add Helm repositories
 The project and documentation related to `Kubernetes Secrets Store CSI Driver` is available at: https://secrets-store-csi-driver.sigs.k8s.io/. Following the `AWS Provider` will take you to the GitHub project repository where Secret Store CSI provider for AWS is maintained: https://github.com/aws/secrets-store-csi-driver-provider-aws. The documentation there gives away the installation details.
@@ -213,27 +199,53 @@ NAME                                                                        AGE
 serviceaccount/secrets-provider-aws-secrets-store-csi-driver-provider-aws   23m
 ```
 ## Step 2: Create IAM Role, Policy and EKS Pod Identity Association
-In order to create Pod Identity Associations we must first enable the Pod Identity Agent on our EKS cluster. You can use the following eksctl command to check whether it has been enabled already on your cluster.
+### Setup environment variables
+First of all, Let's get a few environment variables setup for this session. it will make our life easier. Please change the values for `AWS_REGION` and `EKS_CLUSTER_NAME` if your environment is different.
+```bash
+# Windows
+cd .\004-EKS-AWS-RDS-MySQL\
+$env:AWS_REGION = 'us-east-1'
+$env:EKS_CLUSTER_NAME = 'retail-dev-eksdemo1'
+$env:AWS_ACCOUNT_ID = $(aws sts get-caller-identity --query Account --output text)
+
+# Linux/MacOS
+cd ./004-EKS-AWS-RDS-MySQL/
+export AWS_REGION="us-east-1"
+export EKS_CLUSTER_NAME="retail-dev-eksdemo1"
+export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+```
+Next, confirm whether the environment variables are properly set.
+```bash
+# Windows
+$env:AWS_REGION
+$env:EKS_CLUSTER_NAME
+$env:AWS_ACCOUNT_ID
+
+# Linux/MacOS
+echo $AWS_REGION
+echo $EKS_CLUSTER_NAME
+echo $AWS_ACCOUNT_ID
+```
+In order to create Pod Identity Associations we must first enable the Pod Identity Agent on our EKS cluster. You can use the following command to check whether it has been enabled already on your cluster.
 ### Enable Pod Identity Agent on our EKS cluster
 ```bash
-get addons --cluster <cluster-name>
-get addons --cluster retail-dev-eksdemo1
-# OR
-aws eks list-addons --cluster-name <cluster-name>
-aws eks list-addons --cluster-name retail-dev-eksdemo1
+# Windows
+aws eks list-addons --cluster-name ${env:EKS_CLUSTER_NAME}
+
+#Linux/MacOS
+aws eks list-addons --cluster-name ${EKS_CLUSTER_NAME}
 ```
 If the result comes back with it's not installed then you can run the following command to install it.
 ```bash
-eksctl create addon --name eks-pod-identity-agent --cluster retail-dev-eksdemo1
+# Windows
+aws eks create-addon --addon-name eks-pod-identity-agent --cluster-name ${env:EKS_CLUSTER_NAME}
+
+#Linux/MacOS
+aws eks create-addon --addon-name eks-pod-identity-agent --cluster-name ${EKS_CLUSTER_NAME}
 ```
-After installation run the `eksctl get addons` or `aws eks list-addons` command again and you should be able to see it available now. The result for **eksctl get addons** command.
-```
-NAME                    VERSION                 STATUS  ISSUES  IAMROLE UPDATE AVAILABLE        CONFIGURATION VALUES    NAMESPACE       POD IDENTITY ASSOCIATION ROLES
-eks-pod-identity-agent  v1.4.1-eksbuild.3       ACTIVE  0               v1.5.0-eksbuild.3                               kube-system
-```
-The result for **aws eks list-addons** command.
+After installation run the `aws eks list-addons` command again and you should be able to see it available now. The result for **aws eks list-addonss** command.
 ```json
-{                                                                                                                                         
+{                                                                                                                                                                           
     "addons": [
         "eks-pod-identity-agent"
     ]
@@ -255,10 +267,10 @@ secrets-provider-aws-secrets-store-csi-driver-provider-aws   3         3        
 Let's also inspect pods running in the `kube-system` namespace.
 ```bash
 # Windows
-kubectl get pods -n kube-system | Select-String "pod-identity-agent"
+kubectl get pods -n kube-system -o wide | Select-String "pod-identity-agent"
 
 #Linux/MacOS
-kubectl get pods -n kube-system | grep "pod-identity-agent"
+kubectl get pods -n kube-system -o wide | grep "pod-identity-agent"
 ```
 We clearly have a pods running on each node.
 ```
@@ -354,12 +366,12 @@ Since, we have both IAM policy and IAM Role. So, we can associate them now. Reme
 # Windows
 aws iam attach-role-policy `
   --role-name catalog-db-secrets-role `
-  --policy-arn arn:aws:iam::<AWS_ACCOUNT_ID>:policy/catalog-db-secret-policy
+  --policy-arn "arn:aws:iam::${env:AWS_ACCOUNT_ID}:policy/catalog-db-secret-policy"
 
 # Linux/MacOS
 aws iam attach-role-policy \
   --role-name catalog-db-secrets-role \
-  --policy-arn arn:aws:iam::<AWS_ACCOUNT_ID>:policy/catalog-db-secret-policy
+  --policy-arn arn:aws:iam::${AWS_ACCOUNT_ID}:policy/catalog-db-secret-policy
 ```
 You can run the following command to veryfy the association.
 ```bash
@@ -385,22 +397,25 @@ The next step is to associate this IAM role with the Kubernetes ServiceAccount `
 ```bash
 # Windows
 aws eks create-pod-identity-association `
-  --cluster-name <EKS_CLUSTER_NAME> `
+  --cluster-name ${env:EKS_CLUSTER_NAME} `
   --namespace default `
   --service-account catalog-mysql-sa `
-  --role-arn arn:aws:iam::<AWS_ACCOUNT_ID>:role/catalog-db-secrets-role
+  --role-arn "arn:aws:iam::${env:AWS_ACCOUNT_ID}:role/catalog-db-secrets-role"
 
 # Linux/MacOS
 aws eks create-pod-identity-association \
-  --cluster-name <EKS_CLUSTER_NAME> \
+  --cluster-name ${EKS_CLUSTER_NAME} \
   --namespace default \
   --service-account catalog-mysql-sa \
-  --role-arn arn:aws:iam::<AWS_ACCOUNT_ID>:role/catalog-db-secrets-role
+  --role-arn arn:aws:iam::${AWS_ACCOUNT_ID}:role/catalog-db-secrets-role
 ```
 Run the following command to verify the Pod Identity Association.
 ```bash
-aws eks list-pod-identity-associations --cluster-name <EKS_CLUSTER_NAME>
-aws eks list-pod-identity-associations --cluster-name retail-dev-eksdemo1
+# Windows
+aws eks list-pod-identity-associations --cluster-name ${env:EKS_CLUSTER_NAME}
+
+#Linux/MacOS
+aws eks list-pod-identity-associations --cluster-name ${EKS_CLUSTER_NAME}
 ```
 You can also verify it on your AWS Console by going to EKS Console → Clusters → select your cluster. Then go to Access and select Pod identity associations tab.
 
@@ -409,12 +424,12 @@ You can also verify it on your AWS Console by going to EKS Console → Clusters 
 ## Step 3: Integrate AWS Secrets Manager with Catalog Microservice using EKS Pod Identity
 Now let's securely connect AWS Secrets Manager with our Kubernetes workload pods to access MySQL credentials. But, we haven't createed the secrets yet!
 ### Create AWS Secret in AWS Secrets Manager
-We'll do this via CLI. Make sure you replace `<AWS_REGION>` before running the command. Remember earlier we specified the IAM custom policy to fetch any secret with ARN matching `catalog-db-secret*`. So, this must be taken into when defining the secret names.
+We'll do this via CLI. Remember earlier we specified the IAM custom policy to fetch any secret with ARN matching `catalog-db-secret*`. So, this must be taken into when defining the secret names.
 ```bash
 # Windows
 aws secretsmanager create-secret `
   --name catalog-db-secret-1 `
-  --region <AWS_REGION> `
+  --region ${env:AWS_REGION} `
   --description "MySQL credentials for Catalog microservice" `
   --secret-string '{
       "MYSQL_USER": "mydbadmin",
@@ -424,24 +439,36 @@ aws secretsmanager create-secret `
 # Linux/MacOS
 aws secretsmanager create-secret \
   --name catalog-db-secret-1 \
-  --region <AWS_REGION> \
+  --region ${AWS_REGION} \
   --description "MySQL credentials for Catalog microservice" \
   --secret-string '{
       "MYSQL_USER": "mydbadmin",
       "MYSQL_PASSWORD": "dilandb101"
   }'
 ```
-List all secrets in your account filtered by name. Again, replace `<AWS_REGION>`.
+List all secrets in your account filtered by name.
 ```bash
-aws secretsmanager list-secrets --region <AWS_REGION> --query "SecretList[?contains(Name, 'catalog-db-secret-1')].[Name,ARN]" --output table
+# Windows
+aws secretsmanager list-secrets --region ${env:AWS_REGION} --query "SecretList[?contains(Name, 'catalog-db-secret-1')].[Name,ARN]" --output table
+
+#Linux/MacOS
+aws secretsmanager list-secrets --region ${AWS_REGION} --query "SecretList[?contains(Name, 'catalog-db-secret-1')].[Name,ARN]" --output table
 ```
 Describe the Secret for details.
 ```bash
-aws secretsmanager describe-secret --secret-id catalog-db-secret-1 --region <$AWS_REGION>
+# Windows
+aws secretsmanager describe-secret --secret-id catalog-db-secret-1 --region ${env:AWS_REGION}
+
+#Linux/MacOS
+aws secretsmanager describe-secret --secret-id catalog-db-secret-1 --region ${AWS_REGION}
 ```
 Retrieve secret value for testing.
 ```bash
-aws secretsmanager get-secret-value --secret-id catalog-db-secret-1 --region <AWS_REGION> --query SecretString --output text
+# Windows
+aws secretsmanager get-secret-value --secret-id catalog-db-secret-1 --region ${env:AWS_REGION} --query SecretString --output text
+
+#Linux/MacOS
+aws secretsmanager get-secret-value --secret-id catalog-db-secret-1 --region ${AWS_REGION} --query SecretString --output text
 ```
 And you can see it via your AWS Console too by goint to AWS Console → AWS Secrets Manager → Secrets.
 
@@ -553,7 +580,7 @@ Then, the volume `aws-secrets` defined above gets mounted onto the Catalog Deplo
               mountPath: /mnt/secrets-store
               readOnly: true
 ```
-And we have a script to read the secret values from the files at mount path and export them into environment variables. This will happen before the application startup.
+And we have a script to read the secret values from the files at mount path and export them into environment variables. This will happen before the microservice startup.
 ```yaml
           command: ["/bin/bash", "-c"]
           args:
@@ -563,10 +590,10 @@ And we have a script to read the secret values from the files at mount path and 
               echo "Starting Catalog service with secure DB credentials";
               exec /app/main
 ```
-Obviously, the environment variable names are different to the MySQL StatefulSet because the Catalog JAVA app uses different environment variables. Anyhow, the Catalod Deployment now has access to the Secrets in AWS Secrets Manager.
+Obviously, the environment variable names are different to the MySQL StatefulSet because the Catalog JAVA microservice uses different environment variables. Anyhow, the Catalod Deployment now has access to the Secrets in AWS Secrets Manager.
 
-Now, all the configurations are completed. So, we can go ahead and deploy the application and test how it works with AWS Secrets Manager fetched secrets.
-## Step 4: Deploy and test Catalog Application
+Now, all the configurations are completed. So, we can go ahead and deploy the microservice and test how it works with AWS Secrets Manager fetched secrets.
+## Step 4: Deploy and test Catalog microservice
 Deploy all Catalog k8s manifests
 ```bash
 kubectl apply -f .
@@ -586,7 +613,7 @@ Let's first find out the pod names.
 ```bash
 kubectl get pods
 ```
-Note down the names of MySQL and Catalog application pods.
+Note down the names of MySQL and Catalog microservice pods.
 ```
 NAME                       READY   STATUS    RESTARTS        AGE
 catalog-6b974bbfb5-ljqbw   1/1     Running   3 (5m46s ago)   6m6s
@@ -608,13 +635,13 @@ Check the contents of the files.
 kubectl exec -it <mysql-pod-name> -- cat /mnt/secrets-store/MYSQL_USER
 kubectl exec -it <mysql-pod-name> -- cat /mnt/secrets-store/MYSQL_PASSWORD
 ```
-Run the same tests for the Catalog app pods too.
+Run the same tests for the Catalog microservice pods too.
 ```bash
 kubectl exec -it <catalog-pod-name> -- ls -l /mnt/secrets-store
 kubectl exec -it <catalog-pod-name> -- cat /mnt/secrets-store/MYSQL_USER
 kubectl exec -it <catalog-pod-name> -- cat /mnt/secrets-store/MYSQL_PASSWORD
 ```
-### Verify whether the Catalog application is running
+### Verify whether the Catalog microservice is running
 Let's start with finding the Catalog service name.
 ```bash
 kubectl get svc
@@ -626,11 +653,11 @@ catalog-mysql     ClusterIP   None             <none>        3306/TCP   15m
 catalog-service   ClusterIP   172.20.158.138   <none>        8080/TCP   15m
 kubernetes        ClusterIP   172.20.0.1       <none>        443/TCP    26h
 ```
-Time to run port-forwarding to access the app locally at port `7080`.
+Time to run port-forwarding to access the microservice locally at port `7080`.
 ```bash
 kubectl port-forward svc/catalog-service 7080:8080
 ```
-Run all our known app endpoints to prove its working.
+Run all our known microservice endpoints to prove its working.
 ```
 http://localhost:7080/topology
 http://localhost:7080/health

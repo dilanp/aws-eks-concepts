@@ -325,18 +325,18 @@ Finally, see the pods running.
 ```bash
 kubectl get po
 ```
-Both MySQL and Application pods should be running.
+Both MySQL and microservice pods should be running.
 ```
 NAME                      READY   STATUS    RESTARTS        AGE
 catalog-c99975778-w24nl   1/1     Running   4 (5m22s ago)   6m1s
 catalog-mysql-0           1/1     Running   0               6m1s
 ```
-### Test the application
-To test the application we must port forward to local port 7080.
+### Test the microservice
+To test the microservice we must port forward to local port 7080.
 ```bash
 kubectl port-forward svc/catalog-service 7080:8080
 ```
-Test the following app endpoints on your local browser to prove the app is working.
+Test the following microservice endpoints on your local browser to prove the microservice is working.
 ```
 http://localhost:7080/topology
 http://localhost:7080/health
