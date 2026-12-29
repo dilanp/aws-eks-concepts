@@ -4,7 +4,7 @@ AWS RDS MySQL is a fully managed Relational Database Service provided by AWS. In
 If there are no EKS clusters available for you to follow this guide then, you must first deploy one to get started. Please follow the instructions in the `README.md` file at the root directory of this repository to get one deployed onto your AWS account.
 ## Architecture diagram
 
-<img src="../images/004/aws-rds-mysql-for-eks-architecture.png" alt="AWS RDS MySQL for EKS Architecture" style="width:1000px;"/></br></br>
+<img src="../images/004/aws-rds-mysql-for-eks-architecture.png" alt="AWS RDS MySQL for EKS Architecture" style="width:1000px;"/></br>
 
 ## Step 1: Configure the AWS Secrets Manager for MySQL database credential secrets
 The first step is the configuration of AWS Secrets Manager to store MySQL database credential secrets. We have already done this in a fresh EKS for the Catalog microservice in the `002-EKS-AWS-Secrets-Manager` exercise. If your EKS cluster has not been enabled to use AWS Secrets Manager already please follow this exercise. Please complete the following sections marked with in Prerequisites, Steps 1, 2 and 3 in the `002-EKS-AWS-Secrets-Manager` exercise. Please avoid Section 4 as we will paerform those checks and tests in this exercise.
@@ -35,7 +35,7 @@ We need a Security Group that allows the RDS database to accept traffic only fro
 ### Get the EKS Cluster Security Group
 We run the following command to find the `Security Group ID` of our EKS Cluster.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks describe-cluster `
   --name retail-dev-eksdemo1 `
   --query "cluster.resourcesVpcConfig.clusterSecurityGroupId" `
@@ -107,7 +107,7 @@ Once all the above configuration has been entered, click on the **Create databas
 ## Step 3: Connect to RDS MySQL database and create schema
 Once the database becomes available we can deploy a MySQL client pod on the cluster and connect to the batabase instance. You must replace the `<db-endpoint-url>` placeholder in the following command with your database endpoint URL. You can find it on your AWS Console.
 ```bash
-# Windows
+# Windows (PowerShell)
 cd .\004-EKS-AWS-RDS-MySQL\
 kubectl run mysql-client --rm -it `
   --image=mysql:8.0 `
@@ -212,7 +212,7 @@ You should see successful responses indicating the connectivity to RDS MySQL. Us
 ### Verify database entries in RDS MySQL
 With Catalog microservice is functional and connected to RDS, we should be able to query the MySQL database to verify data persistence. Let's deploy a MySQL client pod on the cluster for this. Again, you must replace the `<db-endpoint-url>` placeholder in the following command with your database endpoint URL.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl run mysql-client --rm -it `
   --image=mysql:8.0 `
   --restart=Never `

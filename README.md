@@ -120,7 +120,7 @@ node_ami_type = "AL2023_x86_64_STANDARD" # Use Amazon Linux 2023 AMI for EKS nod
 PowerShell and Shell scripts are included in the **`000-Deploy-EKS-Cluster/scripts/`** folder to deploy and destroy the EKS cluster.
 
 ## Deploy EKS cluster
-### Windows
+### Windows (PowerShell)
 ```
 # Change the directory
 cd .\000-Deploy-EKS-Cluster\scripts\
@@ -148,7 +148,7 @@ aws eks --region <cluster-region> update-kubeconfig --name <cluster-name>
 ```
 
 ## Destroy EKS cluster
-### Windows
+### Windows (PowerShell)
 ```
 # Change the directory
 cd .\000-Deploy-EKS-Cluster\scripts\

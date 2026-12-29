@@ -5,7 +5,7 @@ If there are no EKS clusters available for you to follow this guide then, you mu
 
 Let's understand the scenario of an EKS pod accessing AWS S3 Buckets.
 
-<img src="../images/001/aws-eks-pod-identity-agent-workflow-1.png" alt="AWS EKS Pod Identity Agent Workflow 1" style="width:900px;"/></br></br>
+<img src="../images/001/aws-eks-pod-identity-agent-workflow-1.png" alt="AWS EKS Pod Identity Agent Workflow 1" style="width:900px;"/></br>
 <img src="../images/001/aws-eks-pod-identity-agent-workflow-2.jpg" alt="AWS EKS Pod Identity Agent Workflow 2" style="width:900px;"/></br>
 
 ### As you can see in the above 2 diagrams, there are 5 steps that we must understand.

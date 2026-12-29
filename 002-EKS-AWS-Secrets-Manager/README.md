@@ -18,7 +18,7 @@ This is the production-grade, zero-trust setup. Credentials live only in AWS, an
 If there are no EKS clusters available for you to follow this guide then, you must first deploy one to get started. Please follow the instructions in the `README.md` file at the root directory of this repository to get one deployed onto your AWS account.
 ## Architecture diagram
 
-<img src="../images/002/aws-secrets-manager-for-eks-architecture.png" alt="AWS Secrets Manager for EKS workloads Architecture" style="width:900px;"/></br></br>
+<img src="../images/002/aws-secrets-manager-for-eks-architecture.png" alt="AWS Secrets Manager for EKS workloads Architecture" style="width:900px;"/></br>
 
 ## Prerequisites
 Before starting we must ensure the following prerequisites are met.
@@ -34,7 +34,7 @@ kubectl get nodes
 ### Install Helm CLI
 If you don't have Helm package manager installed locally then please follow instructions on the [Official Helm Website](https://helm.sh/docs/intro/install/) and get it installed on your local computer.
 ```bash
-# Windows
+# Windows (PowerShell)
 choco install kubernetes-helm
 
 # MacOS
@@ -71,7 +71,7 @@ Let's start with this core driver first that enables Kubernetes to mount externa
 
 **Important Note:** The `--set tokenRequests[0].audience="pods.eks.amazonaws.com"` flag is required when installing the CSI driver separately (as we do here). It tells the CSI driver to request service account tokens with the EKS Pod Identity audience so pods can authenticate to AWS. Without this flag, pods using Pod Identity will fail with the error serviceAccount.tokens not provided. We only configure the pods.eks.amazonaws.com audience because we use EKS Pod Identity but **NOT IRSA**.
 ```bash
-# Windows
+# Windows (PowerShell)
 helm install csi-secrets-store `
   secrets-store-csi-driver/secrets-store-csi-driver `
   -n kube-system `
@@ -121,7 +121,7 @@ Next, we should install the AWS-specific provider that connects the CSI driver t
 
 **Important Note:** The `--set secrets-store-csi-driver.install=false` flag is important because, the AWS Provider Helm chart for ASCP includes the CSI driver as a dependency by default. Since we have already installed it in the previous step we must disable that dependency to prevent Helm ownership conflicts.
 ```bash
-# Windows
+# Windows (PowerShell)
 helm install secrets-provider-aws `
   aws-secrets-manager/secrets-store-csi-driver-provider-aws `
   -n kube-system `
@@ -202,7 +202,7 @@ serviceaccount/secrets-provider-aws-secrets-store-csi-driver-provider-aws   23m
 ### Setup environment variables
 First of all, Let's get a few environment variables setup for this session. it will make our life easier. Please change the values for `AWS_REGION` and `EKS_CLUSTER_NAME` if your environment is different.
 ```bash
-# Windows
+# Windows (PowerShell)
 cd .\004-EKS-AWS-RDS-MySQL\
 $env:AWS_REGION = 'us-east-1'
 $env:EKS_CLUSTER_NAME = 'retail-dev-eksdemo1'
@@ -216,7 +216,7 @@ export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output tex
 ```
 Next, confirm whether the environment variables are properly set.
 ```bash
-# Windows
+# Windows (PowerShell)
 $env:AWS_REGION
 $env:EKS_CLUSTER_NAME
 $env:AWS_ACCOUNT_ID
@@ -229,7 +229,7 @@ echo $AWS_ACCOUNT_ID
 In order to create Pod Identity Associations we must first enable the Pod Identity Agent on our EKS cluster. You can use the following command to check whether it has been enabled already on your cluster.
 ### Enable Pod Identity Agent on our EKS cluster
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks list-addons --cluster-name ${env:EKS_CLUSTER_NAME}
 
 #Linux/MacOS
@@ -237,7 +237,7 @@ aws eks list-addons --cluster-name ${EKS_CLUSTER_NAME}
 ```
 If the result comes back with it's not installed then you can run the following command to install it.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks create-addon --addon-name eks-pod-identity-agent --cluster-name ${env:EKS_CLUSTER_NAME}
 
 #Linux/MacOS
@@ -266,7 +266,7 @@ secrets-provider-aws-secrets-store-csi-driver-provider-aws   3         3        
 ```
 Let's also inspect pods running in the `kube-system` namespace.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl get pods -n kube-system -o wide | Select-String "pod-identity-agent"
 
 #Linux/MacOS
@@ -309,7 +309,7 @@ Now we can create the policy.
 ```bash
 cd ./002-EKS-AWS-Secrets-Manager/
 
-# Windows
+# Windows (PowerShell)
 aws iam create-policy `
   --policy-name catalog-db-secret-policy `
   --policy-document file://policy-files/catalog-db-secret-policy.json
@@ -346,7 +346,7 @@ Create the trust policy that allows EKS Pods to assume role through the Pod Iden
 ```
 Let's use the above file to create the IAM role. The given role name is: `catalog-db-secrets-role`
 ```bash
-# Windows
+# Windows (PowerShell)
 aws iam create-role `
   --role-name catalog-db-secrets-role `
   --assume-role-policy-document file://policy-files/trust-policy.json
@@ -363,7 +363,7 @@ Again, the successful creation should return a JSON output. You can also view it
 ### Associate the IAM policy with the IAM Role
 Since, we have both IAM policy and IAM Role. So, we can associate them now. Remember to replace the `<AWS_ACCOUNT_ID>` placeholder with your AWS account id before you run the command.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws iam attach-role-policy `
   --role-name catalog-db-secrets-role `
   --policy-arn "arn:aws:iam::${env:AWS_ACCOUNT_ID}:policy/catalog-db-secret-policy"
@@ -395,7 +395,7 @@ Again, you should be able to view this on your AWS Console by going to EKS Conso
 ### Create the Pod Identity Association
 The next step is to associate this IAM role with the Kubernetes ServiceAccount `catalog-mysql-sa` so our MySQL StatefulSet can access the secret. Please note that the ServiceAccount doesn't exist yet. It’s not an issue because it will be created later when we deploy the MySQL StatefulSet with the same name. Please make sure you replace `<EKS_CLUSTER_NAME>` and `<AWS_ACCOUNT_ID>` before running the script below.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks create-pod-identity-association `
   --cluster-name ${env:EKS_CLUSTER_NAME} `
   --namespace default `
@@ -411,7 +411,7 @@ aws eks create-pod-identity-association \
 ```
 Run the following command to verify the Pod Identity Association.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks list-pod-identity-associations --cluster-name ${env:EKS_CLUSTER_NAME}
 
 #Linux/MacOS
@@ -426,7 +426,7 @@ Now let's securely connect AWS Secrets Manager with our Kubernetes workload pods
 ### Create AWS Secret in AWS Secrets Manager
 We'll do this via CLI. Remember earlier we specified the IAM custom policy to fetch any secret with ARN matching `catalog-db-secret*`. So, this must be taken into when defining the secret names.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws secretsmanager create-secret `
   --name catalog-db-secret-1 `
   --region ${env:AWS_REGION} `
@@ -448,7 +448,7 @@ aws secretsmanager create-secret \
 ```
 List all secrets in your account filtered by name.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws secretsmanager list-secrets --region ${env:AWS_REGION} --query "SecretList[?contains(Name, 'catalog-db-secret-1')].[Name,ARN]" --output table
 
 #Linux/MacOS
@@ -456,7 +456,7 @@ aws secretsmanager list-secrets --region ${AWS_REGION} --query "SecretList[?cont
 ```
 Describe the Secret for details.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws secretsmanager describe-secret --secret-id catalog-db-secret-1 --region ${env:AWS_REGION}
 
 #Linux/MacOS
@@ -464,7 +464,7 @@ aws secretsmanager describe-secret --secret-id catalog-db-secret-1 --region ${AW
 ```
 Retrieve secret value for testing.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws secretsmanager get-secret-value --secret-id catalog-db-secret-1 --region ${env:AWS_REGION} --query SecretString --output text
 
 #Linux/MacOS
@@ -669,7 +669,7 @@ Press Ctrl+C to break free from port-forwarding.
 ### Test MySQL Database data availability.
 We can use a MySQL Client Pod to interactively connect to the MySQL Database pod.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl run mysql-client --rm -it `
   --image=mysql:8.0 `
   --restart=Never `

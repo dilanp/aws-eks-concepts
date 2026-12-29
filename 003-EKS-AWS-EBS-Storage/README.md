@@ -6,14 +6,14 @@ The first step is to install the EBS CSI Driver Add-on on our cluster. But, this
 If there are no EKS clusters available for you to follow this guide then, you must first deploy one to get started. Please follow the instructions in the `README.md` file at the root directory of this repository to get one deployed onto your AWS account.
 ## Architecture diagram
 
-<img src="../images/003/aws-ebs-storage-volumes-for-eks-architecture.png" alt="AWS EBS Storage Volumes for EKS Architecture" style="width:1000px;"/></br></br>
+<img src="../images/003/aws-ebs-storage-volumes-for-eks-architecture.png" alt="AWS EBS Storage Volumes for EKS Architecture" style="width:1000px;"/></br>
 
 ## Step 1: Install Amazon EBS CSI Driver
 We will use AWS CLI to get this done.
 ### Setup environment variables
 First of all, Let's get a few environment variables setup for this session. it will make our life easier. Please change the values for `AWS_REGION` and `EKS_CLUSTER_NAME` if your environment is different.
 ```bash
-# Windows
+# Windows (PowerShell)
 cd .\003-EKS-AWS-EBS-Storage\
 $env:AWS_REGION = 'us-east-1'
 $env:EKS_CLUSTER_NAME = 'retail-dev-eksdemo1'
@@ -27,7 +27,7 @@ export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output tex
 ```
 Next, confirm whether the environment variables are properly set.
 ```bash
-# Windows
+# Windows (PowerShell)
 $env:AWS_REGION
 $env:EKS_CLUSTER_NAME
 $env:AWS_ACCOUNT_ID
@@ -61,7 +61,7 @@ This trust policy allows EKS pods to assume the IAM role we are going to create 
 ### Create an IAM Role and attach the policy
 Next, we create the IAM role using the policy file.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws iam create-role `
   --role-name "AmazonEKS_EBS_CSI_DriverRole_${env:EKS_CLUSTER_NAME}" `
   --assume-role-policy-document file://policy-files/ebs-csi-driver-trust-policy.json
@@ -73,7 +73,7 @@ aws iam create-role \
 ```
 Now, let's attach the `AmazonEBSCSIDriverPolicy` policy to the IAM role we just created.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws iam attach-role-policy `
   --role-name "AmazonEKS_EBS_CSI_DriverRole_${env:EKS_CLUSTER_NAME}" `
   --policy-arn arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy
@@ -85,7 +85,7 @@ aws iam attach-role-policy \
 ```
 Verify the attachment.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws iam list-attached-role-policies `
   --role-name "AmazonEKS_EBS_CSI_DriverRole_${env:EKS_CLUSTER_NAME}"
 
@@ -106,16 +106,16 @@ It should come back with:
 ```
 You should be able to view the IAM Role trust policy on the AWS Console.
 
-<img src="../images/003/aws-iam-role-trust-relationship.png" alt="IAM Role Trust Relationship" style="width:700px;"/></br></br>
+<img src="../images/003/aws-iam-role-trust-relationship.png" alt="IAM Role Trust Relationship" style="width:700px;"/></br>
 
 You may view the IAM Role permission too.
 
-<img src="../images/003/aws-iam-role-permission-policy.png" alt="IAM Role Permission Policy" style="width:700px;"/></br></br>
+<img src="../images/003/aws-iam-role-permission-policy.png" alt="IAM Role Permission Policy" style="width:700px;"/></br>
 
 ### Install EKS Pod Identity Agent Add-on for the cluster
 If the EKS Pod Identity Agent Add-on is already install for your cluster you may skip this part. You can verify whether it's installed for your cluster by simply running the following command.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks list-addons --cluster-name ${env:EKS_CLUSTER_NAME}
 
 # Linux/MacOS
@@ -129,7 +129,11 @@ If the result comes back empty like the following then you must enable it first.
 ```
 In that case, you can run the following command to install it.
 ```bash
+# Windows (PowerShell)
 aws eks create-addon --addon-name eks-pod-identity-agent --cluster-name ${env:EKS_CLUSTER_NAME}
+
+#Linux/MacOS
+aws eks create-addon --addon-name eks-pod-identity-agent --cluster-name ${EKS_CLUSTER_NAME}
 ```
 If you verify the `aws eks list-addons` command again you should see that it's available now.
 ```json
@@ -147,7 +151,7 @@ You should be able to see the `eks-pod-identity-agent` deamonset available on al
 ### Create Pod Identity Association
 Now, the EKS Pod Identity Agent is enabled on our cluster so, we can create the Pod Identity Association between the `ebs-csi-controller-sa` Service Account and the IAM Role that we created earlier. **This must be done prior to the installation of the EBS CSI Driver add-on to enable the EBS CSI Driver obtain credentials through the Pod Identity Agent**.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks create-pod-identity-association `
   --cluster-name ${env:EKS_CLUSTER_NAME} `
   --namespace kube-system `
@@ -165,7 +169,7 @@ Please note that the Service Account `ebs-csi-controller-sa` is still not come t
 ### Install the EBS CSI Driver add-on
 Now we are ready to install the EBS CSI Driver add-on in our cluster. But, it's better to make sure it has been enabled before.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks list-addons --cluster-name ${env:EKS_CLUSTER_NAME}
 
 # Linux/MacOS
@@ -178,7 +182,7 @@ You can install the EBS CSI Driver add-on using the following command. This comm
   - **ebs-csi-controller (Deployment)**
   - **ebs-csi-node (DaemonSet)**
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks create-addon `
   --cluster-name ${env:EKS_CLUSTER_NAME} `
   --addon-name aws-ebs-csi-driver `
@@ -193,7 +197,7 @@ aws eks create-addon \
 ### Verify the installation
 Let's first double check the installed add-ons in our cluster.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks list-addons --cluster-name ${env:EKS_CLUSTER_NAME}
 
 # Linux/MacOS
@@ -210,7 +214,7 @@ We see both `AWS EBS CSI Driver` and `EKS Pod Identity Agent`. So, we are good!
 ```
 We can verify the status of the addon by running the following command.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws eks describe-addon `
   --cluster-name ${env:EKS_CLUSTER_NAME} `
   --addon-name aws-ebs-csi-driver `
@@ -226,7 +230,7 @@ You should see `ACTIVE` status as the response.
 
 See the EBS CSI Driver specific pods.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl get pods -n kube-system | Select-String 'ebs-csi'
 
 #Linux/MacOS
@@ -234,7 +238,7 @@ kubectl get pods -n kube-system | grep ebs-csi
 ```
 We see 2 controller pods and node pods per each node. You can get further information about them by querying DeamonSets and Deployments in the `kube-system` namespace.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl get ds   -n kube-system | Select-String 'ebs-csi'
 kubectl get deploy -n kube-system | Select-String 'ebs-csi'
 
@@ -351,7 +355,7 @@ You should now be able to see the EBS volume created on the AWS Console too by g
 ### Verify database persistence
 Run a MySql Client pod in the cluster.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl run mysql-client --rm -it `
   --image=mysql:8.0 `
   --restart=Never `
@@ -388,7 +392,7 @@ catalog-mysql-0           1/1     Running   0             26s
 ```
 Now let's run a MySql Client pod in the cluster again.
 ```bash
-# Windows
+# Windows (PowerShell)
 kubectl run mysql-client --rm -it `
   --image=mysql:8.0 `
   --restart=Never `
@@ -436,7 +440,7 @@ kubectl delete pvc data-ebs-catalog-mysql-0
 ```
 If you run the above commands to get the PV and PVC again you should see a `No resources found` message. Or you can run the following command alternatively. It should return nothing.
 ```bash
-# Windows
+# Windows (PowerShell)
 aws ec2 describe-volumes `
   --filters "Name=size,Values=10" `
   --query "Volumes[*].{ID:VolumeId,State:State,Size:Size}" `
