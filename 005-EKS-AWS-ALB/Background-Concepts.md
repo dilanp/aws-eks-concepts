@@ -46,7 +46,7 @@ Let's look at exactly how Ingress works within Amazon EKS when we use the AWS Lo
 
 The **Load Balancer Controller** continuously monitors the Kubernetes API server for new Ingress resources. Whenever a new Ingress object is created, the controller immediately starts provisioning the AWS resources required to support that object. It continuously monitors these resources. If we later delete or modify the Ingress resource, the controller automatically updates or deletes the corresponding AWS components. Once the Ingress resource is detected, the controller creates an ALB, which stands for Application Load Balancer in AWS.
 
-We have the option of configuring either an internet-facing or an internal load balancer. All these configurations are defined using **`annotations`**. Through annotations, you can specify whether your Application Load Balancer should be internet-facing or internal. For example, it can be configured to use public IP addresses so that it is accessible over the internet, or it can be configured for internal access only. We can even specify the subnets in which the load balancer should be provisioned. By using the appropriate annotations, we can instruct the controller to create the load balancer in those specific subnets.
+We have the option of configuring either an internet-facing or an internal load balancer. All these configurations are defined using **`annotations`**. By using the appropriate annotations, we can instruct the controller to create the AWS Elastic Load Balancer with matching specifications.
 
 <img src="../images/005/aws-ingress-functionality.png" alt="AWS Ingress Functionality" style="width:1000px;"/></br>
 

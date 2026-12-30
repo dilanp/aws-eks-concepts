@@ -287,3 +287,161 @@ You shouldn't see any errors in the logs.
 
 Now we can go ahead and deploy the HTTP Ingress. However, there are important [Concepts you must know for Kubernetes Ingress with EKS](./Background-Concepts.md#concepts-you-must-know-for-kubernetes-ingress-with-eks) before starting the **Part 2**. Please click on the link and read it first.
 ## Part 2: Deploy Ingress HTTP in Instance Mode and IP Mode
+We are going to deploy the entire Retail Store application stack using YAML manifests this time. The following is the architecture of the application stack.
+
+<img src="../images/005/retail-store-application-architecture.png" alt="Retail Store Application Architecture" style="width:1000px;"/></br>
+
+All the K8s manifesta are available in the `retail-store-k8s-manifests` directory. The `catalog`, `cart`, `checkout`, `orders` microservices and the `ui` app consist of K8s manifests we already know of. But, the `ingress` is our focus of study here. There are 2 files: **ingress/ingress_https_instance_mode** and **ingress/ingress_https_ip_mode.yaml**. This means we will be creating both Instance Mode and IP Mode load balancers during this exercise. As mentioned earlier `metadata.annotations` block has the bulk of ingress setting related to the AWS Elastic Load Balancer that will be created by the AWS Load Balancer Controller. The following annotation is the key difference between the two manifests.
+```yaml
+    # Instance Mode
+    alb.ingress.kubernetes.io/target-type: instance
+
+    # IP Mode
+    alb.ingress.kubernetes.io/target-type: ip
+```
+You can refer to all possible Ingress annotation at the [Following Documentation](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/).
+
+The `ui` directory has 2 services, a `NodePort` (ui_nodeport_service.yaml) and `ClusterIP` (ui_clusterip_service.yaml). For the Instance Mode the NodeIP service is used. For the IP Mode the ClusterIp service is used.
+### Deploy Ingress HTTP
+Now, we can go ahead and deploy the application stack on our EKS cluster.
+```bash
+kubectl apply -R -f ./retail-store-k8s-manifests/
+```
+It should create all the K8s object related to the application stack.
+```
+service/carts created
+configmap/carts created
+deployment.apps/carts created
+service/carts-dynamodb created
+deployment.apps/carts-dynamodb created
+serviceaccount/carts created
+service/catalog created
+configmap/catalog created
+deployment.apps/catalog created
+service/catalog-mysql created
+statefulset.apps/catalog-mysql created
+secret/catalog-db created
+serviceaccount/catalog created
+service/checkout created
+configmap/checkout created
+deployment.apps/checkout created
+service/checkout-redis created
+deployment.apps/checkout-redis created
+serviceaccount/checkout created
+ingress.networking.k8s.io/retail-store-https-instance-mode created
+ingress.networking.k8s.io/retail-store-https-ip-mode created
+service/orders created
+configmap/orders created
+secret/orders-db created
+deployment.apps/orders created
+service/orders-postgresql created
+statefulset.apps/orders-postgresql created
+service/orders-rabbitmq created
+secret/orders-rabbitmq created
+statefulset.apps/orders-rabbitmq created
+serviceaccount/orders created
+service/ui created
+configmap/ui created
+deployment.apps/ui created
+service/ui-np created
+serviceaccount/ui created
+```
+Check whether all deployments are there.
+```bash
+kubectl get deploy
+```
+You should see something similar to the following
+```
+NAME             READY   UP-TO-DATE   AVAILABLE   AGE
+NAME             READY   UP-TO-DATE   AVAILABLE   AGE
+carts            1/1     1            1           35s
+carts-dynamodb   1/1     1            1           34s
+catalog          0/1     1            0           34s
+checkout         1/1     1            1           32s
+checkout-redis   1/1     1            1           31s
+orders           1/1     1            1           30s
+ui               1/1     1            1           28s
+```
+Check for the StatefulSets.
+```bash
+kubectl get sts
+```
+You should see all backend specific components: catalog-mysql, orders-postgresql and orders-rabbitmq.
+```
+NAME                READY   AGE
+catalog-mysql       1/1     52s
+orders-postgresql   1/1     48s
+orders-rabbitmq     1/1     48s
+```
+Check for the Services.
+```bash
+kubectl get svc
+```
+You should see one `ui-np` NordPort service among all other ClusterIP services.
+```
+NAME                TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)              AGE
+carts               ClusterIP   172.20.17.177    <none>        80/TCP               73s
+carts-dynamodb      ClusterIP   172.20.195.73    <none>        8000/TCP             73s
+catalog             ClusterIP   172.20.111.95    <none>        80/TCP               72s
+catalog-mysql       ClusterIP   172.20.2.99      <none>        3306/TCP             71s
+checkout            ClusterIP   172.20.127.186   <none>        80/TCP               70s
+checkout-redis      ClusterIP   172.20.1.192     <none>        6379/TCP             70s
+kubernetes          ClusterIP   172.20.0.1       <none>        443/TCP              27h
+orders              ClusterIP   172.20.150.47    <none>        80/TCP               69s
+orders-postgresql   ClusterIP   172.20.50.198    <none>        5432/TCP             68s
+orders-rabbitmq     ClusterIP   172.20.248.59    <none>        5672/TCP,15672/TCP   67s
+ui                  ClusterIP   172.20.207.95    <none>        80/TCP               66s
+ui-np               NodePort    172.20.165.142   <none>        80:30527/TCP         66s
+```
+Most importantly, we should checkout the K8s ingress objects created.
+```bash
+kubectl get ing
+```
+We should see our instance mode and ip mode ingresses created.
+```
+NAME                               CLASS   HOSTS   ADDRESS                                                                  PORTS   AGE
+retail-store-https-instance-mode   alb     *       retail-store-https-instance-mode-448248350.us-east-1.elb.amazonaws.com   80      86s
+retail-store-https-ip-mode         alb     *       retail-store-https-ip-mode-1708439075.us-east-1.elb.amazonaws.com        80      86s
+```
+You can even inspect them on your AWS Console by following: AWS Console → EC2 → Load Balancing → Load Balancers.
+
+<img src="../images/005/aws-alb-http-created.png" alt="HTTP Elastic Load Balancers Cretaed" style="width:600px;"/></br>
+
+If you look under the `Resource Map` tab of the `retail-store-https-instance-mode` load balancer you can see how traffic flows. Notice how it targets ports on 3 different nodes (NodePort).
+
+<img src="../images/005/aws-alb-instance-mode-resource-map.png" alt="Instance Mode Load Balancer Resource Map" style="width:1000px;"/></br>
+
+Now, compare it with the  `Resource Map` tab of the `retail-store-https-ip-mode` load balancer. Notice hoe it delivers traffic to the 8080 port of a pod IP directly (IP Mode).
+
+<img src="../images/005/aws-alb-ip-mode-resource-map.png" alt="IP Mode Load Balancer Resource Map" style="width:1000px;"/></br>
+
+Also notice under the `Network mapping` tab for both load balancer that it lists **Public Subnets** of the cluster VPC. This is because we specified **internet-facing** in both Ingress YAML annotations.
+
+You may view the same Load Balancer target setup if you follow: AWS Console → EC2 → Load Balancing → Target Groups → Select Target Group → Targets tab.
+
+We can now try to reach our Retail Store app by trying the load balancer endpoint URLs. You can get it via Ingress details.
+```bash
+kubectl get ing
+```
+The endpoints are available under the `ADDRESS` column. Try the both URLs and make sure they work.
+```
+NAME                               CLASS   HOSTS   ADDRESS                                                                  PORTS   AGE
+retail-store-https-instance-mode   alb     *       retail-store-https-instance-mode-448248350.us-east-1.elb.amazonaws.com   80      86s
+retail-store-https-ip-mode         alb     *       retail-store-https-ip-mode-1708439075.us-east-1.elb.amazonaws.com        80      86s
+```
+Once, we test the app endpoints we can go ahead and delete our K8s resources.
+```bash
+kubectl delete -R -f ./retail-store-k8s-manifests/
+```
+Wait until the command line returns after all deletions. It may take time to delete load balancers. Please wait a few minutes before redeploying the same load balancers.
+
+If you wish to enable SSL for this ingress setup you can redeploy the whole K8s manifest collection with the following **annotations** added to the both ingress manifests. Currently, those lines are commented. You'll have to create a certificate first by adding a domain into your `Route 53` setup and validating the domain with a CNAME DNS entry at your domain hosting panel. Then, specify the `alb.ingress.kubernetes.io/certificate-arn` in the Ingress YAML manifest
+
+```yaml
+    ## SSL Settings
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}, {"HTTP":80}]'
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:<AWS_REGION>:<AWS_ACCOUNT_ID>:certificate/60a5bccd-5cb1-426a-b792-4d6d6c459edf
+    # SSL Redirect Setting
+    alb.ingress.kubernetes.io/ssl-redirect: '443' 
+```
+This exercise is now complete. You may now destroy your EKS cluster to save could costs. Please use scripts and instructions in the `README.md` file at the root directory of this repository to destroy your EKS cluster.
